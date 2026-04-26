@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phiếu Nhập Kho - VIMES</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #f4f6f8; padding: 24px; }
+    .container { max-width: 960px; margin: auto; background: #fff; border-radius: 8px; padding: 28px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    h2 { text-align: center; color: #1a3c5e; margin-bottom: 24px; font-size: 22px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 24px; }
+    label { display: block; font-size: 13px; color: #555; margin-bottom: 4px; font-weight: bold; }
+    input, select { width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+    input:focus, select:focus { outline: none; border-color: #1a3c5e; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th { background: #1a3c5e; color: white; padding: 10px 8px; text-align: left; }
+    td { border: 1px solid #ddd; padding: 6px 4px; }
+    tr:nth-child(even) { background: #f9f9f9; }
+    .btn { padding: 9px 18px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; font-weight: bold; }
+    .btn-add { background: #e8f0fe; color: #1a3c5e; margin-top: 8px; }
+    .btn-save { background: #1a3c5e; color: white; margin-top: 20px; width: 100%; padding: 12px; font-size: 15px; }
+    .btn-del { background: none; border: none; color: #c0392b; cursor: pointer; font-size: 16px; }
+    #message { margin-top: 14px; padding: 12px; border-radius: 4px; display: none; font-size: 14px; }
+    .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+    .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h2>PHIEU NHAP KHO VAT TU Y TE - VIMES</h2>
+  <div class="form-grid">
+    <div>
+      <label>So phieu *</label>
+      <input type="text" id="receipt_number" placeholder="VD: PN-2026-001">
+    </div>
+    <div>
+      <label>Ngay nhap *</label>
+      <input type="date" id="receipt_date">
+    </div>
+    <div>
+      <label>Nha cung cap</label>
+      <select id="supplier_id">
+        <option value="">-- Chon nha cung cap --</option>
+      </select>
+    </div>
+    <div>
+      <label>Kho nhap *</label>
+      <input type="text" id="warehouse" placeholder="VD: Kho Duoc, Kho Vat tu">
+    </div>
+    <div style="grid-column: span 2">
+      <label>Ghi chu</label>
+      <input type="text" id="note" placeholder="Ghi chu them (neu co)">
+    </div>
+  </div>
+
+  <h3 style="margin-bottom:10px; color:#1a3c5e">Danh sach hang hoa</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:5%">STT</th>
+        <th style="width:32%">Ten hang / Vat tu *</th>
+        <th style="width:13%">Don vi *</th>
+        <th style="width:13%">So luong *</th>
+        <th style="width:17%">Don gia (d) *</th>
+        <th style="width:15%">Thanh tien (d)</th>
+        <th style="width:5%"></th>
+      </tr>
+    </thead>
+    <tbody id="items-body"></tbody>
+  </table>
+  <button class="btn btn-add" onclick="addRow()">+ Them dong</button>
+  <button class="btn btn-save" onclick="submitForm()">Luu phieu nhap kho</button>
+  <div id="message"></div>
+</div>
+
+<script>
+  document.getElementById('receipt_date').valueAsDate = new Date();
+
+  fetch('/api/suppliers')
+    .then(r => r.json())
+    .then(data => {
+      const select = document.getElementById('supplier_id');
+      data.data.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.name;
+        select.appendChild(opt);
+      });
+    });
+
+  window.onload = () => addRow();
+
+  function addRow() {
+    const tbody = document.getElementById('items-body');
+    const row = tbody.insertRow();
+    const stt = tbody.rows.length;
+    row.innerHTML = `
+      <td style="text-align:center">${stt}</td>
+      <td><input type="text" class="item_name" placeholder="Ten vat tu / thuoc"></td>
+      <td><input type="text" class="unit" placeholder="Hop, Chai..."></td>
+      <td><input type="number" class="quantity" min="0.01" step="0.01" oninput="calcTotal(this)"></td>
+      <td><input type="number" class="unit_price" min="0" step="1" oninput="calcTotal(this)"></td>
+      <td class="total_price" style="text-align:right;font-weight:bold">0</td>
+      <td style="text-align:center"><button class="btn-del" onclick="removeRow(this)">x</button></td>
+    `;
+  }
+
+  function removeRow(btn) {
+    const tbody = document.getElementById('items-body');
+    if (tbody.rows.length <= 1) return;
+    btn.closest('tr').remove();
+    Array.from(tbody.rows).forEach((r, i) => r.cells[0].textContent = i + 1);
+  }
+
+  function calcTotal(input) {
+    const row = input.closest('tr');
+    const qty = parseFloat(row.querySelector('.quantity').value) || 0;
+    const price = parseFloat(row.querySelector('.unit_price').value) || 0;
+    row.querySelector('.total_price').textContent = (qty * price).toLocaleString('vi-VN');
+  }
+
+  async function submitForm() {
+    const items = [];
+    document.querySelectorAll('#items-body tr').forEach(row => {
+      const name = row.querySelector('.item_name').value.trim();
+      const unit = row.querySelector('.unit').value.trim();
+      const qty = parseFloat(row.querySelector('.quantity').value);
+      const price = parseFloat(row.querySelector('.unit_price').value);
+      if (name) items.push({ item_name: name, unit, quantity: qty, unit_price: price });
+    });
+
+    const payload = {
+      receipt_number: document.getElementById('receipt_number').value.trim(),
+      receipt_date: document.getElementById('receipt_date').value,
+      supplier_id: document.getElementById('supplier_id').value || null,
+      warehouse: document.getElementById('warehouse').value.trim(),
+      note: document.getElementById('note').value.trim(),
+      items,
+    };
+
+    try {
+      const res = await fetch('/api/receipts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      showMessage(res.ok ? 'Tao phieu thanh cong!' : data.error, res.ok);
+    } catch {
+      showMessage('Loi ket noi server', false);
+    }
+  }
+
+  function showMessage(text, success) {
+    const el = document.getElementById('message');
+    el.textContent = text;
+    el.className = success ? 'success' : 'error';
+    el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 5000);
+  }
+</script>
+</body>
+</html>
